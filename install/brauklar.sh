@@ -625,7 +625,9 @@ write_inner_script() {
 # Daten liegen in PostgreSQL und bleiben bei --update erhalten.
 # =============================================================================
 set -Eeuo pipefail
-export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+export DEBIAN_FRONTEND=noninteractive
+# C.UTF-8 statt C: PostgreSQL (initdb) muss die Datenbank in UTF8 anlegen.
+export LC_ALL=C.UTF-8
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 trap 'echo "✘ Setup-Fehler: exit $? in Zeile $LINENO: $BASH_COMMAND" >&2' ERR
 
@@ -749,6 +751,30 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [[ "$pg_ok" -eq 1 ]] || die "PostgreSQL ist nach 60 s nicht bereit."
+
+echo ">>> PostgreSQL-Zeichensatz prüfen (UTF8) ..."
+PG_VER=$(ls /etc/postgresql 2>/dev/null | sort -V | tail -n1 || true)
+TEMPLATE_ENC=""
+if [[ -n "$PG_VER" ]]; then
+  TEMPLATE_ENC=$(runuser -u postgres -- psql -Atqc "SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname = 'template1'" 2>/dev/null || true)
+fi
+if [[ -n "$TEMPLATE_ENC" && "$TEMPLATE_ENC" != "UTF8" ]]; then
+  DB_EXISTS=$(runuser -u postgres -- psql -Atqc "SELECT 1 FROM pg_database WHERE datname = 'brauklar'" 2>/dev/null || true)
+  if [[ -z "$DB_EXISTS" ]]; then
+    echo "    Cluster ${PG_VER}/main hat ${TEMPLATE_ENC} – initialisiere mit C.UTF-8/UTF8 neu ..."
+    pg_dropcluster --stop "$PG_VER" main >/dev/null 2>&1 || true
+    pg_createcluster "$PG_VER" main --locale=C.UTF-8 --start >/dev/null
+    pg_ok=0
+    for _ in $(seq 1 60); do
+      if runuser -u postgres -- pg_isready -q; then pg_ok=1; break; fi
+      sleep 1
+    done
+    [[ "$pg_ok" -eq 1 ]] || die "PostgreSQL nach Neuinitialisierung nicht bereit."
+  else
+    echo "    WARNUNG: Cluster-Kodierung ${TEMPLATE_ENC}; bestehende Datenbank brauklar bleibt unverändert." >&2
+  fi
+fi
+
 runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q >/dev/null <<SQL
 DO \$\$
 BEGIN
@@ -759,7 +785,7 @@ BEGIN
   END IF;
 END
 \$\$;
-SELECT 'CREATE DATABASE brauklar OWNER brauklar ENCODING ''UTF8'''
+SELECT 'CREATE DATABASE brauklar OWNER brauklar ENCODING ''UTF8'' TEMPLATE template0'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'brauklar')\gexec
 GRANT ALL PRIVILEGES ON DATABASE brauklar TO brauklar;
 SQL
