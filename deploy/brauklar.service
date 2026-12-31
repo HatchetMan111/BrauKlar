@@ -1,0 +1,27 @@
+[Unit]
+Description=BrauKlar - Brauerei- und Biersteuerakte
+Documentation=https://github.com/HatchetMan111/BrauKlar
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=brauklar
+Group=brauklar
+WorkingDirectory=/opt/brauklar/backend
+EnvironmentFile=/opt/brauklar/.env
+ExecStart=/opt/brauklar/.venv/bin/gunicorn brauklar.wsgi:application --bind 0.0.0.0:8840 --workers 2 --timeout 60 --access-logfile - --error-logfile -
+Restart=always
+RestartSec=3
+UMask=0027
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

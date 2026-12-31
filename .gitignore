@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.sqlite3
+.env
+.DS_Store
+app/frontend/dist/.vite/
