@@ -1031,7 +1031,10 @@ do_uninstall() {
     fi
   fi
   if container_running; then
-    pct stop "$CT_ID" --timeout 60 || true
+    if ! pct stop "$CT_ID"; then
+      warn "pct stop ${CT_ID} fehlgeschlagen – versuche Destroy mit --forceStop."
+      pct destroy "$CT_ID" --purge --forceStop || true
+    fi
   fi
   pct destroy "$CT_ID" --purge
   ok "Container ${CT_ID} (${APP_NAME}) entfernt. Eigene Backups/Snapshots bitte separat löschen."
