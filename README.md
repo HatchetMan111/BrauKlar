@@ -2,6 +2,13 @@
 
 ![Vorschaubild der Web-UI von BrauKlar](docs/preview.png)
 
+<details>
+<summary>Mobile Ansicht (390×844)</summary>
+
+![Mobile Ansicht der BrauKlar-Web-UI](docs/preview-mobile.png)
+
+</details>
+
 **Selfhostbare Brauerei- und Biersteuerakte** für Kleinbrauereien, Craft-Brauereien und Gasthausbrauereien – als Ein-Klick-LXC für Proxmox VE. Rezepte, Sude, Gärüberwachung, Tankbelegung, Rohstoffe, Abfüllung mit QR-Kennzeichnung, Biersteuerbuch, Etiketten, Kunden, Lieferungen, Rechnungen und Verkostungsnotizen – lokal auf deinem Server, ohne Abo, ohne Cloud, ohne Tracker. Mit Offline-PWA fürs Sudhaus.
 
 > **Warum?** Kleine Brauereien planen Sude, führen Rezepte, Gärung, Tankbelegung, Rohstoffbestand, Fass-/Keg-Rückläufer und das Biersteuerbuch – oft mit Spreadsheets oder teuren SaaS-Lösungen (Breww, BrewerSync ab ~45–99 €/Monat, GRS.BRAU als kommerzielle Lösung). Eine selfhostbare Open-Source-Brauereiakte fehlte.
@@ -173,4 +180,16 @@ _Lokale Qualitätsgates (2026-12-31):_
 - Installer: `bash -n`, `shellcheck -S warning` (Installer, extrahiertes Inner-Script, Harness) grün; Mock-PVE-Harness **alle Cases grün** (One-Liner-Formen, Storage-Fallback/Reserve/Abbruch, VM-ID-Kollision, Update, Status, Uninstall, Fehlerkette).
 - UI (Playwright, lokal): 15 Routen × Desktop 768/1024/1280/1440/1920 px + Mobil 320/360/375/390/414/430 px ohne Überläufe/JS-Fehler; Inputs ≥ 16 px, Touch-Ziele ≥ 40 px; PWA-Manifest/Icons/Service-Worker; Offline-Shell, Deep-Link `/gaerung`, Offline-Gärungsmessung in der Outbox und automatische Synchronisierung; CRUD-Kernpfade über die echte UI (Rezept → Tank → Sud → Messung → Gebinde/QR → Rohstoff → Biersteuer → Kunde → Lieferung → Rechnung → Etikett → Verkostung) grün.
 
-_Live-Test auf ProxSmartHome folgt – Werte (Datum, Commit, CT-ID, IP, Reboot-/Update-Ergebnis, Screenshots) werden nach dem grünen Durchlauf hier ergänzt._
+**Real auf Proxmox VE 9.1.1 getestet (2026-12-31, ProxSmartHome 10.120.1.11):**
+- Frischer Install über den **veröffentlichten One-Liner** (`https://raw.githubusercontent.com/HatchetMan111/BrauKlar/main/install/brauklar.sh`, Commit `771b53c`, Raw-SHA256 `7963669e6b6ec67b2e0d1a332d092a3d1f2940d8dac9bb7d07a8fa1b0f97a890`) → **Exit 0**
+- **CT 112 `brauklar` @ `10.120.1.51:8840`** (DHCP), `unprivileged: 1`, `onboot: 1`, `features: nesting=1,keyctl=1`, Storage `local` (8 GB – der Host hatte auf `local` nur ~13 GB frei; Thin-Pool-Reserve griff korrekt), 2 vCPU / 2048 MB
+- `systemctl is-active brauklar` = `active`; HTTP `/health` = `200`, `/` = `200`, `/manifest.webmanifest` = `200` (`application/manifest+json`), `/sw.js` = `200` (`text/javascript`), Icons 192/512/maskable + apple-touch-icon = `200`, SPA-Deep-Link `/sude/1` = `200`
+- PostgreSQL 17 mit UTF-8 (`template1`, `template0`, `brauklar` = `UTF8`); `/opt/brauklar/.env` Rechte `640 root:brauklar`; Gunicorn-Service mit Sandbox aktiv; **erstmaliger Fehlschlag** (Cluster war durch `LC_ALL=C` SQL_ASCII) wurde im Installer behoben (Cluster-Reparatur/`LC_ALL=C.UTF-8`) und danach sauber neu installiert; `--uninstall --yes` über den veröffentlichten One-Liner entfernte den fehlerhaften CT (Exit 0) – dabei wurde auch das ungültige `pct stop --timeout` (PVE 9) gefixt
+- **Login** mit dem im Installer gesetzten/gewählten Admin-Passwort (`admin`) über echte API und UI geprüft; falsches Passwort zeigt klare Fehlermeldung
+- **Reboot-Test** (`pct reboot 112`): Service wieder `active`, HTTP `200`, IP unverändert `10.120.1.51`
+- **Update-Test** (`--update` über denselben veröffentlichten One-Liner): Exit 0, Admin-Passwort unverändert (Login mit altem Passwort grün), Daten erhalten (vorher/nachher identisch: 3 Rezepte, 3 Sude, 6 Gebinde, 1 Rechnung, 4 Steuerbuchungen, 1 Admin), Service + HTTP grün
+- **`--status`**: Exit 0 (`running`, `active`, IP `10.120.1.51`, Version `1.0.0`, HTTP `200`)
+- **UI/PWA/Offline** (Playwright über SSH-Tunnel `localhost:18840` gegen die Live-Instanz): 15 Routen × Desktop 768/1024/1280/1440/1920 px + Mobil 320/360/375/390/414/430 px ohne horizontale Überläufe/JS-Fehler; Inputs ≥ 16 px, Touch-Ziele ≥ 40 px, `:focus-visible` sichtbar; PWA-Manifest + Icons (192/512/maskable) + `apple-touch-icon` 180 + Service Worker; **Offline**: App-Shell + Deep-Link `/gaerung` + Offline-Banner, Gärungsmessung in der IndexedDB-Outbox gespeichert, nach Wiederverbindung automatisch synchronisiert, Testeintrag per API verifiziert und wieder gelöscht (HTTP 204)
+- **Live-API-Checks**: Sudprotokoll-, Rechnungs-, Etiketten-, Gebinde-Label- und Biersteuer-PDF = `200` (`%PDF`), QR-SVG = `200`, CSV-Exporte (Biersteuer, Gebinde) = `200`, öffentliche Rückverfolgung `/api/trace/<token>/` = `200` ohne Login (unbekannter Token `404`, Trace-SPA-Route `200`), unauthentifizierte API = `403`
+- **Demo/Vorschau**: Die Live-Instanz enthält fiktive Demo-Daten („Talbräu Musterstadt“, alle Einträge mit „[Demo]“ markiert) aus `manage.py seed_demo` (entfernbar mit `seed_demo --clear`). `docs/preview.png` (1440×900) und `docs/preview-mobile.png` (390×844 @3x) sind echte Screenshots der Live-UI.
+- PWA-Installierbarkeit/Offline auf dem Handy benötigt HTTPS (siehe „Offline-Verhalten“); im LAN-HTTP-Modus funktionieren Manifest, Icons, iOS-Web-Clip und die Online-App.
